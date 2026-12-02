@@ -240,17 +240,54 @@ FROM film AS f; -- VA A COGER TODA LA TABLA FILM EN SU TOTALIDAD. ESTO ES, COMO 
 -- Consulta 28. Importe pagado por cada cliente.
 select * from customer;
 SELECT 	
-	customer_id, 
-	first_name,
-    last_name, 
-    (/*aquí va la suma total pagada por cada cliente*/) AS total_pagado
-FROM customer AS c;
+	customer_id, first_name,last_name, 
+    (
+    /*aquí va la suma total pagada por cada cliente*/
+		SELECT SUM(amount)
+        FROM payment AS payment_dentro
+        WHERE payment_dentro.customer_id = customer_fuera.customer_id
+    ) AS total_pagado
+FROM customer AS customer_fuera;
+
+-- Para practicar
+/* 1) Muestra cada película junto con el número de copias que tiene en inventario.
+Pista. Mantén la referencia a la película exterior. Dentro solo necesitas la tabla que
+contiene las copias.*/
+SELECT 
+	film_id,title,
+    (
+		SELECT COUNT(*) 
+        FROM inventory AS inventory_dentro
+		WHERE film_fuera.film_id =  inventory_dentro.film_id
+    ) AS num_copias
+FROM film AS film_fuera;
+
+/* 2) Muestra el identificador, el nombre y el apellido de cada actor, junto con la duración
+de la película más larga en la que haya participado. Si un actor no tiene películas, debe
+aparecer con NULL en la columna calculada.
+Comprueba. Si dos películas de un mismo actor comparten la duración máxima, la
+consulta exterior debe seguir devolviendo una sola fila para ese actor.*/
+SELECT
+	actor_id,first_name,last_name,
+    (
+		SELECT MAX(length)
+        FROM film AS film_dentro
+			JOIN film_actor AS fa_dentro USING(film_id)
+		WHERE fa_dentro.actor_id = actor_fuera.actor_id
+    ) AS peli_mas_larga_del_actor
+FROM actor AS actor_fuera;
+
+
+-- Saca la duración de la película más larga del actor 15.
+SELECT MAX(length)
+FROM film_actor JOIN film USING(film_id)
+WHERE actor_id = 15;
 
 
 -- Consulta 29. Importe pagado por cada cliente — segunda versión con WITH.
-
-
 -- Consulta 30. Recuento de películas por categoría.
+
+
 
 
 -- Consulta 31. Recuento de películas por categoría — segunda versión con WITH.
