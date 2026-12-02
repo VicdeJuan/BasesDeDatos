@@ -203,15 +203,6 @@ FROM actor JOIN  ids_actores_en_pelis_largas USING(actor_id);
 -- Consulta 16. Películas nunca alquiladas, paso a paso — Paso 1.
 
 
--- Consulta 17. Películas nunca alquiladas, paso a paso — Paso 2.
-
-
--- Consulta 18. Películas nunca alquiladas, paso a paso — Paso 3.
-
-
--- Consulta 19. Películas nunca alquiladas, paso a paso — Paso 4.
-
-
 -- Consulta 20. Películas nunca alquiladas, paso a paso — segunda versión con WITH — Paso 4.
 
 
@@ -231,12 +222,29 @@ FROM actor JOIN  ids_actores_en_pelis_largas USING(actor_id);
 
 
 -- Consulta 26. Número de alquileres por película.
+SELECT film_id,title,count(rental_id)
+FROM film LEFT JOIN inventory USING(film_id) LEFT JOIN rental USING(inventory_id)
+GROUP BY film_id;
 
+SELECT
+f.title,
+	(
+		SELECT COUNT(*)
+		FROM rental AS r
+		JOIN inventory AS i USING(inventory_id)
+		WHERE i.film_id = f.film_id -- ojo piojo: la f hace referencia a una tabla exterior.
+	) AS total_rentals
+FROM film AS f; -- VA A COGER TODA LA TABLA FILM EN SU TOTALIDAD. ESTO ES, COMO SI FUERA UN OUTER JOIN.
 
 -- Consulta 27. Número de alquileres por película — segunda versión con WITH.
-
-
 -- Consulta 28. Importe pagado por cada cliente.
+select * from customer;
+SELECT 	
+	customer_id, 
+	first_name,
+    last_name, 
+    (/*aquí va la suma total pagada por cada cliente*/) AS total_pagado
+FROM customer AS c;
 
 
 -- Consulta 29. Importe pagado por cada cliente — segunda versión con WITH.
