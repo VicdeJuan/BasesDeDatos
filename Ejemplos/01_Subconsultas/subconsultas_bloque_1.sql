@@ -87,4 +87,150 @@ GROUP BY num_alquileres
 ORDER BY num_alquileres ASC;
 
 
+/*Para cada tienda registrada, muestra store_id, total_pagado_clientes y numero_copias.
+total_pagado_clientes es la suma de todos los pagos de los clientes asignados a esa
+tienda mediante customer.store_id, aunque el alquiler corresponda a otra tienda o
+payment.rental_id sea nulo. 
+
+
+numero_copias es el número de ejemplares físicos en el inventario de esa tienda, contando cada inventory_id una sola vez, haya sido alquilado o no. 
+Incluye las tiendas sin clientes, sin pagos o sin inventario, con cero en la magnitud correspondiente. 
+Debe haber una fila por tienda, ordenada por store_id*/
+
+
+SELECT c.store_id, SUM(p.amount) AS total_pagado_clientes
+FROM customer c JOIN payment p USING (customer_id)
+GROUP BY c.store_id;
+
+-- "aunque el alquiler corresponda a otra tienda o payment.rental_id sea nulo" Esto lo estoy teniendo en cuenta en el momento 
+-- en el que no meto ninguna información de rental en esta consulta. Como solo uso `justo many payments`, 
+-- no necesito tener ningún `outer join` ni nada por el estilo porque ya estoy ignorando el resto de condiciones. 
+
+/*numero_copias es el número de ejemplares físicos en el inventario de esa tienda, contando cada inventory_id una sola vez, haya sido alquilado o no. 
+Incluye las tiendas sin clientes, sin pagos o sin inventario, con cero en la magnitud correspondiente. 
+Debe haber una fila por tienda, ordenada por store_id*/
+SELECT store_id, count(distinct inventory_id)
+FROM inventory
+GROUP BY store_id;
+
+-- solución 1:
+WITH pagos AS (SELECT c.store_id, SUM(p.amount) AS total_pagado_clientes
+	FROM customer c JOIN payment p USING (customer_id)
+	GROUP BY c.store_id),
+copias AS (SELECT store_id, count(distinct inventory_id) AS numero_copias
+	FROM inventory
+	GROUP BY store_id)
+SELECT *
+FROM pagos JOIN copias USING(store_id);
+
+
+-- Solución 2:
+SELECT * 
+FROM  
+		(SELECT c.store_id, SUM(p.amount) AS total_pagado_clientes
+		FROM customer c JOIN payment p USING (customer_id)
+		GROUP BY c.store_id) AS pagos 
+	JOIN 
+		(SELECT store_id, count(distinct inventory_id) AS numero_copias
+		FROM inventory
+		GROUP BY store_id) AS copias
+USING (store_id);
+
+-- Problema de Víctor
+
+SELECT c.store_id, SUM(p.amount) AS total_pagado_clientes,count(distinct inventory_id) AS numero_copias
+FROM customer c JOIN payment p USING (customer_id)
+	JOIN rental USING(rental_id)
+    JOIN inventory USING(inventory_id)
+GROUP BY c.store_id;
+
+SELECT count(*) FROM inventory;
+
+
+SELECT i.store_id, SUM(p.amount) AS total_pagado_clientes,count(distinct inventory_id) AS numero_copias
+FROM customer c JOIN payment p USING (customer_id)
+	RIGHT JOIN rental USING(rental_id)
+    RIGHT JOIN inventory i USING(inventory_id)
+GROUP BY i.store_id;
+
+SELECT i.store_id as inv_str_id,c.store_id as cust_str_id, SUM(p.amount) AS total_pagado_clientes,count(distinct inventory_id) AS numero_copias
+FROM customer c JOIN payment p USING (customer_id)
+	RIGHT JOIN rental USING(rental_id)
+    RIGHT JOIN inventory i USING(inventory_id)
+GROUP BY i.store_id,c.store_id;
+
+-- otra no solución:
+
+SELECT c.store_id, SUM(p.amount) AS total_pagado_clientes,count(distinct inventory_id) AS numero_copias
+FROM customer c JOIN payment p USING (customer_id)
+	JOIN store USING(store_id)
+    JOIN inventory USING(store_id)
+GROUP BY c.store_id;
+
+--  #5:
+/*Obtén las películas cuya duración sea estrictamente superior a la duración media del
+catálogo completo. Muestra film_id, title y length, una vez por película, incluyendo
+las que no tengan inventario ni alquileres. Para calcular la media ignora las duraciones
+nulas y exclúyelas también del resultado; si no hay ninguna duración conocida, no debe
+aparecer ninguna película. Ordena por length descendente y film_id ascendente*/
+SELECT film_id,title,length
+FROM film 
+WHERE length > (SELECT AVG(length) FROM film)
+ORDER BY length DESC, film_id ASC;
+
+/* #6:Obtén los clientes cuyo importe total pagado sea estrictamente superior al importe
+medio pagado por cliente registrado. 
+Para esa referencia, reparte la suma de todos los pagos entre todos los clientes registrados, incluidos los que no tienen pagos. 
+Incluye en las sumas los pagos sin alquiler asociado. 
+
+Muestra customer_id, first_name, last_name y total_pagado; 
+asigna total cero a los clientes sin pagos. Si no hay clientes, el resultado estará vacío. 
+No redondees antes de comparar. 
+Ordena por total_pagado descendente y customer_id ascendente.
+*/
+
+-- IMPORTE MEDIO PAGADO
+SELECT AVG(amount) FROM payment; -- Incorrecto. 
+
+SELECT 
+	(SELECT SUM(amount) FROM payment)  -- Incluye en las sumas los pagos sin alquiler asociado. 
+		/ 
+	(SELECT COUNT(customer_id) FROM customer); --  incluidos los que no tienen pagos. 
+
+
+-- consulta grande
+SELECT  customer_id, first_name, last_name, SUM(amount) AS total_pagado
+FROM customer JOIN payment USING(customer_id)
+GROUP BY customer_id 
+HAVING SUM(amount) > (SELECT SUM(amount) FROM payment) / (SELECT COUNT(customer_id) FROM customer)
+ORDER BY total_pagado DESC, customer_id ASC;
+   
+
+/*Obtén las películas cuyo replacement_cost sea estrictamente superior al coste medio de
+reposición de las películas con su misma clasificación por edades (rating). 
+
+La película examinada participa también en su grupo de referencia. 
+Incluye películas sin copias ni alquileres. 
+Excluye del resultado las películas con rating o replacement_cost nulo; 
+ignora los costes nulos al calcular cada media. 
+
+Muestra film_id, title, rating y replacement_cost, una vez por película. 
+Ordena por rating, replacement_cost descendente y film_id.*/
+SELECT rating, AVG(replacement_cost) 
+FROM film
+GROUP BY rating;
+
+SELECT film_id, title, rating, replacement_cost
+FROM film AS fuera
+WHERE replacement_cost > (SELECT AVG(replacement_cost) FROM film AS dentro WHERE fuera.rating=dentro.rating)
+ORDER BY rating, replacement_cost DESC, film_id;
+
+-- otra solucion
+ WITH media_por_rating AS (SELECT rating, AVG(replacement_cost) AS media_subq
+	FROM film
+	GROUP BY rating)
+SELECT film_id, title, rating, replacement_cost,media_por_rating.media_subq
+FROM film JOIN media_por_rating USING(rating) -- ojo piojo.
+WHERE replacement_cost > media_por_rating.media_subq
+ORDER BY rating, replacement_cost DESC, film_id;
 
