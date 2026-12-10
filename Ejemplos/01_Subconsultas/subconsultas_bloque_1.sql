@@ -234,3 +234,203 @@ FROM film JOIN media_por_rating USING(rating) -- ojo piojo.
 WHERE replacement_cost > media_por_rating.media_subq
 ORDER BY rating, replacement_cost DESC, film_id;
 
+ -- soluciones de victor a la 4:
+
+
+SELECT 
+    store_id,
+    (SELECT 
+            SUM(amount)
+        FROM
+            payment) AS total_pagado_clientes,
+    (SELECT 
+            COUNT(DISTINCT inventory_id)
+        FROM
+            inventory) AS num_copias
+FROM
+    customer
+GROUP BY store_id;
+            
+  -- Entonces lo que hemos hecho respecto de la solución inicial de Víctor es añadirle una condición a cada subconsulta para que el resultado de la subconsulta esté condicionado a la fila de la consulta principal que estamos resolviendo.      
+SELECT 
+    fuera.store_id,
+    (SELECT 
+            SUM(amount)
+        FROM
+            payment
+				join 
+			customer as dentro using(customer_id)
+		where dentro.store_id = fuera.store_id) AS total_pagado_clientes,
+    (SELECT 
+            COUNT(DISTINCT inventory_id)
+        FROM
+            inventory
+		where store_id = fuera.store_id) AS num_copias
+FROM
+    customer as fuera
+GROUP BY store_id;
+
+SELECT 
+    fuera.store_id,
+    (SELECT 
+            SUM(amount)
+        FROM
+            payment
+				join 
+			customer as dentro using(customer_id)
+		where fuera.store_id = dentro.store_id ) AS total_pagado_clientes,
+    (SELECT 
+            COUNT(DISTINCT inventory_id)
+        FROM
+            inventory) AS num_copias
+FROM
+    customer as fuera
+GROUP BY store_id;
+
+
+
+-- Segunda solución
+with subconsulta as(
+	select store_id, sum(amount) as total_pagado_clientes
+	from payment p
+	right join customer c on p.customer_id = c.customer_id
+	group by store_id
+)
+select s.store_id, total_pagado_clientes, count(inventory_id) as num_copias
+from rental r join subconsulta s on r.rental_id = s.rental_id
+group by s.store_id;
+
+-- Ejecuto primero la subconsulta pequeña para luego ver cómo integrarla. 
+select store_id, sum(amount) as total_pagado_clientes
+	from payment p
+	right join customer c on p.customer_id = c.customer_id
+	group by store_id;
+
+-- Ejecuto todo. 
+with subconsulta as(
+	select store_id, sum(amount) as total_pagado_clientes
+	from payment p
+	right join customer c on p.customer_id = c.customer_id
+	group by store_id
+)
+select s.store_id, total_pagado_clientes, count(inventory_id) as num_copias
+from subconsulta s join inventory using(store_id)
+group by s.store_id;
+
+-- Esta solución es mejor que la que planteé yo porque me resulta más fácil de entender. 
+-- Y sí que mantiene que el store ID que se utiliza es el de customer porque al utilizarlo en la subconsulta 
+-- Al después hacer join con inventory, ¿cuál es store ID? En realidad el store ID que estoy utilizando para el resultado es el de la agrupación, 
+-- que es el de custom, que es el que pide el usuario. 
+
+select * from rental;
+
+
+/**Obtén los clientes cuyo importe total pagado sea estrictamente superior al total pagado por cada uno de los demás clientes asignados a su misma tienda mediante
+customer.store_id. Cuenta todos los pagos del cliente, incluidos los que carezcan de
+alquiler asociado, y asigna total cero a los clientes sin pagos. Si dos o más clientes empatan en el mayor total de una tienda, no muestres ninguno de ellos. Una tienda con un
+único cliente lo selecciona, aunque no tenga pagos; una tienda sin clientes no aporta
+filas. Muestra store_id, customer_id, first_name, last_name y total_pagado, una vez por
+cliente, ordenados por store_id y customer_id.
+*/
+
+-- Hoy que estoy un poco espeso, voy a coger el enunciado y voy a ir añadiéndole las palabras de las pistas que vamos viendo. 
+
+/**
+Obtén los clientes cuyo importe total pagado (sum(amount) sea estrictamente superior al total pagado ( having(sum(amount) > ????) 
+por cada uno de los demás clientes (esto igual es chungo) asignados a su misma tienda mediante customer.store_id. 
+
+(Tal vez sea correlacionada Para cada fila del customer que yo tengo, el cálculo que meten en el Havi para comparar depende del valor del store ID de la fila en la que estoy. Entonces yo necesito que esa subconsulta que yo meto dentro del Having utilice dos valores distintos o tres valores distintos según la fila en la que esté y utilice el store ID 1 o el 2 según la fila en la que estoy trabajando. 
+
+Cuenta todos los pagos del cliente, incluidos los que carezcan de alquiler asociado (así que no hay que meter rental), 
+y asigna total cero a los clientes sin pagos (outer join de customer para que salgan todos los customer)
+
+LO IGNORO DE MOMENTO: Si dos o más clientes empatan en el mayor total de una tienda, no muestres ninguno de ellos.  (Whaaaaaat)
+
+Una tienda con un único cliente lo selecciona, aunque no tenga pagos; 
+una tienda sin clientes no aporta filas.
+
+Muestra store_id, customer_id, first_name, last_name y total_pagado, una vez por cliente, ordenados por store_id y customer_id.
+*/
+
+-- Paso 1: ¿Cuánto ha pagado cada cliente? 
+SELECT store_id, customer_id, first_name, last_name, sum(amount)
+from customer c join payment p using(customer_id)
+group by c.customer_id;
+
+
+-- Paso 2: HAVING
+SELECT store_id, customer_id, first_name, last_name, sum(amount)
+from customer cfuera join payment p using(customer_id)
+group by cfuera.customer_id
+HAVING sum(amount) 
+			< 
+		(SELECT sum(amount) FROM payment join customer cdentro using(customer_id) where cdentro.store_id = cfuera.store_id); -- al total pagado por cada uno de los demás clientes de esa tienda
+-- Cada fila de la consulta me va a necesitar un valor diferente en la comparativa de clave. 
+-- Esa diferencia depende del campo `store_id` de la fila en la que estoy. 
+
+
+-- Paso 3: Falta lo de excluir al customer en el cálculo del total pagado en esa tienda. 
+-- Cada uno de los demás clientes significa que el cliente en el que estás, no hay que tenerlo en cuenta. 
+-- Para no tenerlo en cuenta, es decir, para excluir algo, tengo que filtrar en el (probablmente) where. 
+SELECT store_id, customer_id, first_name, last_name, sum(amount)
+from customer cfuera join payment p using(customer_id)
+group by cfuera.customer_id
+HAVING sum(amount) 
+			< 
+		(SELECT sum(amount) 
+        FROM payment 
+			JOIN customer cdentro 
+            using(customer_id) 
+		WHERE cdentro.store_id = cfuera.store_id 
+			AND cdentro.customer_id != cfuera.customer_id); -- al total pagado por cada uno de los demás clientes de esa tienda
+
+-- Paso 4: Esta consulta no tiene ni pies ni cabeza porque un customer nunca va a pagar más que la suma de los customers de su tienda. 
+-- Así que vamos a hablar de la denuncia a profundidad, a ver qué nos estamos dejando. 
+SELECT store_id, customer_id, first_name, last_name, sum(amount)
+from customer cfuera join payment p using(customer_id)
+group by cfuera.customer_id
+HAVING sum(amount) 
+			< 
+		MAX(SELECT sum(amount) 
+        FROM payment 
+			JOIN customer cdentro 
+            using(customer_id) 
+		WHERE cdentro.store_id = cfuera.store_id
+			AND cdentro.customer_id != cfuera.customer_id
+		group by cdentro.customer_id);
+
+
+-- 
+WITH listado_pagos_cliente_tienda AS (
+SELECT sum(amount) as total_pagado_por_cliente
+        FROM payment 
+			JOIN customer cdentro 
+            using(customer_id) 
+		WHERE cdentro.store_id = 1
+			AND cdentro.customer_id != 1
+		group by cdentro.customer_id)
+SELECT MAX(total_pagado_por_cliente) 
+FROM listado_pagos_cliente_tienda;
+
+
+
+-- CONJCLUSION:
+
+SELECT store_id, customer_id, first_name, last_name, sum(amount)
+from customer cfuera join payment p using(customer_id)
+group by cfuera.customer_id
+HAVING sum(amount) 
+			> (SELECT MAX(total_pagado_por_cliente) FROM (SELECT sum(amount) as total_pagado_por_cliente
+        FROM payment 
+			JOIN customer cdentro 
+            using(customer_id) 
+		WHERE cdentro.store_id = cfuera.store_id
+			AND cdentro.customer_id != cfuera.customer_id
+		group by cdentro.customer_id) as total_por_cliente_en_cada_tienda);
+        
+		; -- al total pagado por cada uno de los demás clientes de esa tienda
+
+
+
+
+
